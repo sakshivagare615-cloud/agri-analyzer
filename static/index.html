@@ -1,0 +1,57 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Agriculture Market Analyzer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f4f7f2;--card:#fff;--ink:#1c2b1f;--mut:#5d6f60;--g:#2e7d32;--line:#dfe8dc}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(120deg,#1b5e20,#43a047);color:#fff;padding:22px 28px}header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:1150px;margin:20px auto;padding:0 16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}
+label{font-size:12px;color:var(--mut);display:block;margin-bottom:4px}select,input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+button{background:var(--g);color:#fff;border:0;padding:10px;border-radius:8px;font-weight:600;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.kpi b{display:block;font-size:22px;color:var(--g)}.kpi span{font-size:12px;color:var(--mut)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+tr.best{background:#e8f5e9;font-weight:600}h3{margin:0 0 10px;font-size:15px}.note{font-size:12px;color:var(--mut)}
+</style></head><body>
+<header><h1>🌾 Smart Agriculture Market Price &amp; Profitability Analyzer</h1><p>Maharashtra mandis · find where selling gives the highest net profit</p></header>
+<main>
+<div class="card controls">
+ <div><label>Crop</label><select id="crop"></select></div>
+ <div><label>Your location</label><select id="origin"></select></div>
+ <div><label>Quantity (quintal)</label><input id="qty" type="number" value="50"></div>
+ <div><label>Transport ₹/qtl/km</label><input id="rate" type="number" step="0.1" value="3.5"></div>
+ <div><label>Labour ₹/qtl</label><input id="labour" type="number" value="40"></div>
+ <div><label>Production cost ₹/qtl</label><input id="pc" type="number" value="0"></div>
+ <button onclick="run()">Analyze</button>
+</div>
+<div class="kpis" id="kpis"></div>
+<div class="grid2">
+ <div class="card"><h3>Net profit by mandi</h3><canvas id="c1"></canvas></div>
+ <div class="card"><h3>Price trend &amp; 6-month forecast (<span id="fm"></span>)</h3><canvas id="c2"></canvas><p class="note" id="r2"></p></div>
+</div>
+<div class="card"><h3>Mandi comparison</h3><table id="tbl"></table>
+<p class="note">Data is synthetic sample data for demo. Distances are approximate (straight-line × 1.3). Swap in real Agmarknet data in seed.py.</p></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");let c1,c2;
+async function init(){const m=await (await fetch("/api/meta")).json();
+ $("crop").innerHTML=m.crops.map(c=>`<option>${c.name}</option>`).join("");
+ $("origin").innerHTML=m.mandis.map(c=>`<option ${c.name=="Pune"?"selected":""}>${c.name}</option>`).join("");run()}
+async function run(){
+ const p=new URLSearchParams({crop:$("crop").value,origin:$("origin").value,quantity:$("qty").value,rate:$("rate").value,labour:$("labour").value,prod_cost:$("pc").value});
+ const d=await (await fetch("/api/profit?"+p)).json();const b=d.best;
+ $("kpis").innerHTML=`<div class="card kpi"><span>Best market</span><b>${b.mandi}</b></div><div class="card kpi"><span>Net profit</span><b>${inr(b.net_profit)}</b></div><div class="card kpi"><span>Modal price</span><b>${inr(b.price)}/qtl</b></div><div class="card kpi"><span>Distance</span><b>${b.distance_km} km</b></div>`;
+ $("tbl").innerHTML="<tr><th>Mandi</th><th>Price/qtl</th><th>Distance</th><th>Revenue</th><th>Transport</th><th>Fee</th><th>Labour</th><th>Net profit</th></tr>"+
+  d.results.map((r,i)=>`<tr class="${i?"":"best"}"><td>${r.mandi}</td><td>${inr(r.price)}</td><td>${r.distance_km} km</td><td>${inr(r.revenue)}</td><td>${inr(r.transport)}</td><td>${inr(r.fee)}</td><td>${inr(r.labour)}</td><td>${inr(r.net_profit)}</td></tr>`).join("");
+ c1&&c1.destroy();c1=new Chart($("c1"),{type:"bar",data:{labels:d.results.map(r=>r.mandi),datasets:[{label:"Net profit (₹)",data:d.results.map(r=>r.net_profit),backgroundColor:d.results.map((_,i)=>i?"#a5d6a7":"#2e7d32")}]},options:{plugins:{legend:{display:false}}}});
+ $("fm").textContent=b.mandi;
+ const f=await (await fetch(`/api/forecast?crop=${$("crop").value}&mandi=${encodeURIComponent(b.mandi)}`)).json();
+ const L=[...f.history.map(x=>x.date.slice(0,7)),...f.forecast.map(x=>x.date.slice(0,7))],h=f.history.length;
+ c2&&c2.destroy();c2=new Chart($("c2"),{type:"line",data:{labels:L,datasets:[
+  {label:"Actual",data:f.history.map(x=>x.price),borderColor:"#2e7d32",tension:.3,pointRadius:0},
+  {label:"Forecast",data:[...Array(h-1).fill(null),f.history[h-1].price,...f.forecast.map(x=>x.price)],borderColor:"#ef6c00",borderDash:[6,4],tension:.3}]}});
+ $("r2").textContent="Model: linear trend + seasonality, R² = "+f.r2;}
+init();
+</script></body></html>
