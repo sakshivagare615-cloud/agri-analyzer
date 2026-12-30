@@ -1,4 +1,4 @@
-// Deploy करताना VITE_API_URL=https://your-backend.onrender.com ठेव. Local मध्ये रिकामा = proxy वापरतो.
+// Deploy: set VITE_API_URL=https://your-backend.onrender.com ; local dev uses the Vite proxy (empty base).
 const BASE = import.meta.env.VITE_API_URL || ''
 const get = async (path, params = {}) => {
   const qs = new URLSearchParams(params).toString()
@@ -7,5 +7,6 @@ const get = async (path, params = {}) => {
   return r.json()
 }
 export const getMeta = () => get('/api/meta')
+export const getPrices = (crop) => get('/api/prices', { crop })
 export const getProfit = (p) => get('/api/profit', p)
 export const getForecast = (p) => get('/api/forecast', p)

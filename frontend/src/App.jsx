@@ -1,76 +1,81 @@
 import { useEffect, useState } from 'react'
-import { getMeta, getProfit, getForecast } from './api'
-import Controls from './components/Controls'
-import { ProfitChart, ForecastChart } from './components/Charts'
-import ResultTable from './components/ResultTable'
+import { Route, Routes, useLocation } from 'react-router-dom'
+import { useI18n } from './i18n/context'
+import { useMeta } from './context/metaContext'
+import Navbar from './components/Navbar'
+import Footer from './components/Footer'
+import Home from './pages/Home'
+import ProfitFinder from './pages/ProfitFinder'
+import Trends from './pages/Trends'
+import Compare from './pages/Compare'
+import FarmPlanner from './pages/FarmPlanner'
+import Transport from './pages/Transport'
+import Learn from './pages/Learn'
+import About from './pages/About'
 
-const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN')
-const Card = ({ title, children }) => (
-  <div className="bg-white border border-slate-200 rounded-xl p-4">
-    {title && <h3 className="font-semibold text-sm mb-3">{title}</h3>}{children}
-  </div>
-)
-const Kpi = ({ label, value }) => (
-  <div className="bg-white border border-slate-200 rounded-xl p-4">
-    <div className="text-xs text-slate-500">{label}</div>
-    <div className="text-2xl font-bold text-green-700">{value}</div>
-  </div>
-)
+function ScrollTop() {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [pathname])
+  return null
+}
 
-export default function App() {
-  const [meta, setMeta] = useState(null)
-  const [form, setForm] = useState({ crop: 'Onion', origin: 'Pune', quantity: 50, rate: 3.5, labour: 40, prod_cost: 0 })
-  const [profit, setProfit] = useState(null)
-  const [forecast, setForecast] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-
-  const run = async (f = form) => {
-    setLoading(true); setError('')
-    try {
-      const p = await getProfit(f)
-      setProfit(p)
-      try { setForecast(await getForecast({ crop: f.crop, mandi: p.best.mandi })) } catch { setForecast(null) }
-    } catch (e) { setError(e.message + ' — Flask backend चालू आहे का?') }
-    setLoading(false)
-  }
-
-  useEffect(() => {
-    getMeta().then((m) => { setMeta(m); run() }).catch((e) => setError(e.message + ' — Flask backend चालू आहे का?'))
-  }, [])
-
+function Splash({ error, onRetry }) {
+  const { t } = useI18n()
   return (
-    <div className="min-h-screen">
-      <header className="bg-gradient-to-r from-green-900 to-green-600 text-white px-7 py-5">
-        <h1 className="text-xl font-bold">🌾 Smart Agriculture Market Price & Profitability Analyzer</h1>
-        <p className="text-sm opacity-85">Maharashtra mandis · find where selling gives the highest net profit</p>
-      </header>
-      <main className="max-w-6xl mx-auto p-4 grid gap-4">
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">{error}</div>}
-        {meta && <Controls meta={meta} form={form} setForm={setForm} onRun={() => run()} loading={loading} />}
-        {profit && (
+    <div className="min-h-[70vh] grid place-items-center text-center px-4">
+      <div className="pop-in">
+        <div className="text-6xl float-slow">🌾</div>
+        {error ? (
           <>
-            <p className="text-xs text-slate-500">Prices: {profit.source === 'live' ? 'Live Agmarknet (data.gov.in)' : 'Historical monthly data'} · as of {profit.as_of}</p>
-            <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-              <Kpi label="Best market" value={profit.best.mandi} />
-              <Kpi label="Net profit" value={inr(profit.best.net_profit)} />
-              <Kpi label="Modal price" value={inr(profit.best.price) + '/qtl'} />
-              <Kpi label="Distance" value={profit.best.distance_km + ' km'} />
-            </div>
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Card title="Net profit by mandi"><ProfitChart results={profit.results} /></Card>
-              <Card title={`Price trend & 6-month forecast (${profit.best.mandi})`}>
-                {forecast && <><ForecastChart data={forecast} />
-                <p className="text-xs text-slate-500 mt-2">Model: linear trend + seasonality, R² = {forecast.r2}</p></>}
-              </Card>
-            </div>
-            <Card title="Mandi comparison">
-              <ResultTable results={profit.results} />
-              <p className="text-xs text-slate-500 mt-3">Sample (synthetic) data. Distances approximate.</p>
-            </Card>
+            <p className="mt-4 font-semibold text-red-700">{t('splash.error')}</p>
+            <p className="text-sm text-slate-500 mt-1">{t('splash.error.hint')}</p>
+            <button className="btn btn-primary mt-4" onClick={onRetry}>{t('splash.retry')}</button>
+          </>
+        ) : (
+          <>
+            <div className="spinner mx-auto mt-5" />
+            <p className="mt-3 text-sm text-slate-600">{t('splash.loading')}</p>
+            <p className="text-xs text-slate-400 mt-1">{t('splash.wake')}</p>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+export default function App() {
+  const { t } = useI18n()
+  const { meta, error, reload } = useMeta()
+  const location = useLocation()
+  const [banner, setBanner] = useState(true)
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Navbar />
+      {banner && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs md:text-sm px-4 py-2 flex items-center justify-center gap-3 text-center">
+          <span>ℹ️ {t('banner.demo')}</span>
+          <button className="font-bold" aria-label="Close" onClick={() => setBanner(false)}>✕</button>
+        </div>
+      )}
+      <ScrollTop />
+      <main className="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+        {!meta ? <Splash error={error} onRetry={reload} /> : (
+          <div key={location.pathname} className="page-enter">
+            <Routes location={location}>
+              <Route path="/" element={<Home />} />
+              <Route path="/finder" element={<ProfitFinder />} />
+              <Route path="/trends" element={<Trends />} />
+              <Route path="/compare" element={<Compare />} />
+              <Route path="/planner" element={<FarmPlanner />} />
+              <Route path="/transport" element={<Transport />} />
+              <Route path="/learn" element={<Learn />} />
+              <Route path="/about" element={<About />} />
+              <Route path="*" element={<Home />} />
+            </Routes>
+          </div>
+        )}
       </main>
+      <Footer />
     </div>
   )
 }
